@@ -1,6 +1,6 @@
 ---
 title: v1
-slogan: {{description_quoted}}
-githubUrl: https://github.com/{{owner}}/{{repository}}
+slogan: "Manage newsletters in Laravel Go"
+githubUrl: https://github.com/spatie/laravel-newsletter-go
 branch: main
 ---
