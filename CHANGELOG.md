@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.1 - 2026-12-03
+
+- Follow the PHP README's structure, headings and prose in the README and documentation, adapting installation and examples for Go.
+- Add one-call `SubscribeOrUpdate`, `Unsubscribe`, `Delete`, `GetMember`, `HasMember`, `IsSubscribed` and `GetAPI` functions alongside `Subscribe`.
+- Allow the list argument to be omitted from the new functions to use the default list. Existing service methods and custom drivers are unchanged.
+- Keep error handling in its own section so the common examples stay short.
+
 ## v0.1.0 - 2026-12-03
 
 - Initial Laravel Go port with Mailcoach, MailChimp, MailerLite, Brevo, null and logging drivers.
