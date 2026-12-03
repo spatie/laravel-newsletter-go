@@ -111,14 +111,89 @@ func From(ctx context.Context) *Service { return laravel.ServicesOf[*Service](ct
 
 // Subscribe is the one-call shortcut for subscribing through the application.
 func Subscribe(ctx context.Context, email string, subscription ...Subscription) (*Member, error) {
-	if len(subscription) > 1 {
-		return nil, errors.New("newsletter: provide at most one subscription")
-	}
-	var input Subscription
-	if len(subscription) == 1 {
-		input = subscription[0]
+	input, err := subscriptionInput(subscription)
+	if err != nil {
+		return nil, err
 	}
 	return From(ctx).Subscribe(ctx, email, input)
+}
+
+// SubscribeOrUpdate subscribes or updates a member through the application.
+func SubscribeOrUpdate(ctx context.Context, email string, subscription ...Subscription) (*Member, error) {
+	input, err := subscriptionInput(subscription)
+	if err != nil {
+		return nil, err
+	}
+	return From(ctx).SubscribeOrUpdate(ctx, email, input)
+}
+
+// Unsubscribe unsubscribes a member, optionally from a named list.
+func Unsubscribe(ctx context.Context, email string, list ...string) (*Member, error) {
+	name, err := listName(list)
+	if err != nil {
+		return nil, err
+	}
+	return From(ctx).Unsubscribe(ctx, email, name)
+}
+
+// Delete deletes a member, optionally from a named list.
+// Some providers delete the member across the account. See the usage guide.
+func Delete(ctx context.Context, email string, list ...string) error {
+	name, err := listName(list)
+	if err != nil {
+		return err
+	}
+	return From(ctx).Delete(ctx, email, name)
+}
+
+// GetMember looks up a member in the named or default list.
+func GetMember(ctx context.Context, email string, list ...string) (*Member, error) {
+	name, err := listName(list)
+	if err != nil {
+		return nil, err
+	}
+	return From(ctx).GetMember(ctx, email, name)
+}
+
+// HasMember reports whether a member exists, including unsubscribed members.
+func HasMember(ctx context.Context, email string, list ...string) (bool, error) {
+	name, err := listName(list)
+	if err != nil {
+		return false, err
+	}
+	return From(ctx).HasMember(ctx, email, name)
+}
+
+// IsSubscribed reports whether a member is subscribed to the named or default list.
+func IsSubscribed(ctx context.Context, email string, list ...string) (bool, error) {
+	name, err := listName(list)
+	if err != nil {
+		return false, err
+	}
+	return From(ctx).IsSubscribed(ctx, email, name)
+}
+
+// GetAPI returns the application's authenticated newsletter HTTP client.
+func GetAPI(ctx context.Context) *httpclient.Client { return From(ctx).GetAPI() }
+
+func subscriptionInput(subscription []Subscription) (Subscription, error) {
+	if len(subscription) > 1 {
+		return Subscription{}, errors.New("newsletter: provide at most one subscription")
+	}
+	if len(subscription) == 1 {
+		return subscription[0], nil
+	}
+	return Subscription{}, nil
+}
+
+func listName(list []string) (string, error) {
+	if len(list) > 1 {
+		return "", errors.New("newsletter: provide at most one list name")
+	}
+	if len(list) == 1 {
+		return list[0], nil
+	}
+	return "", nil
 }
 
 func (s *Service) HasMember(ctx context.Context, email string, list string) (bool, error) {

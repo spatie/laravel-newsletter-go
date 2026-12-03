@@ -12,8 +12,6 @@ Currently this package supports:
 - [MailerLite](https://mailerlite.com)
 - [Brevo](https://brevo.com)
 
-It also includes null and logging drivers. Custom drivers, multiple lists, extra subscription fields and options, and access to the underlying API remain possible.
+This is the Go port of [spatie/laravel-newsletter](https://github.com/spatie/laravel-newsletter).
 
 Start with [installation and setup](installation-and-setup.md), then read [usage](usage.md).
-
-This is the Go port of [spatie/laravel-newsletter](https://github.com/spatie/laravel-newsletter), using Laravel Go's native package registration and HTTP client.

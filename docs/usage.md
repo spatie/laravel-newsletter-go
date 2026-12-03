@@ -3,11 +3,17 @@ title: Usage
 weight: 3
 ---
 
-After you've installed the package and filled in the configuration, working with this package will be a breeze. Import the package and retrieve its application-scoped service with `newsletter.From(ctx)`. In a handler, pass `r`, the `*web.Request`. In a job, listener or command, pass the supplied context.
+After you've installed the package and filled in the configuration, working with this package will be a breeze. All the following examples use the package functions. Don't forget to import the package at the top of your file.
+
+```go
+import "github.com/spatie/laravel-newsletter-go"
+```
+
+Pass `ctx`, the context from your job, listener or command. In a handler, pass `r`, the `*web.Request`, instead. Examples keep the returned `err` without handling it each time. Handle errors before using the returned member.
 
 ## Subscribing, updating and unsubscribing
 
-Subscribing an email address can be done with one call:
+Subscribing an email address can be done like this:
 
 ```go
 member, err := newsletter.Subscribe(ctx, "rincewind@discworld.com")
@@ -16,10 +22,10 @@ member, err := newsletter.Subscribe(ctx, "rincewind@discworld.com")
 Let's unsubscribe someone:
 
 ```go
-member, err := newsletter.From(ctx).Unsubscribe(ctx, "the.luggage@discworld.com", "")
+member, err := newsletter.Unsubscribe(ctx, "the.luggage@discworld.com")
 ```
 
-For Mailcoach, you can pass extra attributes:
+For Mailcoach, you can pass extra attributes in `Properties`:
 
 ```go
 member, err := newsletter.Subscribe(ctx, "rincewind@discworld.com", newsletter.Subscription{
@@ -27,9 +33,23 @@ member, err := newsletter.Subscribe(ctx, "rincewind@discworld.com", newsletter.S
 })
 ```
 
-For MailChimp you can pass merge fields such as `FNAME` and `LNAME`. For MailerLite you can pass subscriber fields such as `name` and `last_name`. Brevo uses uppercase attribute names such as `FIRSTNAME`.
+For MailChimp you can pass merge variables in `Properties`:
 
-You can subscribe someone to a specific list by passing its configured name:
+```go
+member, err := newsletter.Subscribe(ctx, "rincewind@discworld.com", newsletter.Subscription{
+    Properties: map[string]any{"FNAME": "Rince", "LNAME": "Wind"},
+})
+```
+
+For MailerLite you can pass subscriber fields in `Properties`:
+
+```go
+member, err := newsletter.Subscribe(ctx, "rincewind@discworld.com", newsletter.Subscription{
+    Properties: map[string]any{"name": "Rince", "last_name": "Wind"},
+})
+```
+
+You can subscribe someone to a specific list by passing a list name:
 
 ```go
 member, err := newsletter.Subscribe(ctx, "rincewind@discworld.com", newsletter.Subscription{
@@ -37,18 +57,20 @@ member, err := newsletter.Subscribe(ctx, "rincewind@discworld.com", newsletter.S
 })
 ```
 
+`List` is the name of a list you configured in `newsletter.Config`. Leave it empty to use the default list.
+
 You can also subscribe and/or update someone. The person will be subscribed or updated if they are already subscribed:
 
 ```go
-member, err := newsletter.From(ctx).SubscribeOrUpdate(ctx, "rincewind@discworld.com", newsletter.Subscription{
+member, err := newsletter.SubscribeOrUpdate(ctx, "rincewind@discworld.com", newsletter.Subscription{
     Properties: map[string]any{"first_name": "Rince", "last_name": "Wind"},
 })
 ```
 
-For MailChimp, you can subscribe someone to specific groups or interests using the options map:
+For MailChimp, you can subscribe someone to one or more specific groups or interests by using `Options`:
 
 ```go
-member, err := newsletter.From(ctx).SubscribeOrUpdate(ctx, "rincewind@discworld.com", newsletter.Subscription{
+member, err := newsletter.SubscribeOrUpdate(ctx, "rincewind@discworld.com", newsletter.Subscription{
     Properties: map[string]any{"FNAME": "Rince", "LNAME": "Wind"},
     List: "subscribers",
     Options: map[string]any{
@@ -57,67 +79,61 @@ member, err := newsletter.From(ctx).SubscribeOrUpdate(ctx, "rincewind@discworld.
 })
 ```
 
-Use `false` to remove someone from an interest. Options can also supply MailChimp's `marketing_permissions`. The list's `Properties` map remains available to custom drivers and does not automatically become an API payload.
+Simply add `false` if you want to remove someone from a group or interest.
 
 Here's how to unsubscribe someone from a specific list:
 
 ```go
-member, err := newsletter.From(ctx).Unsubscribe(ctx, "rincewind@discworld.com", "subscribers")
+member, err := newsletter.Unsubscribe(ctx, "rincewind@discworld.com", "subscribers")
 ```
 
-For MailerLite, passing a list name removes the subscriber from the matching group. Without a list name, the subscriber is marked as unsubscribed across the account. After group removal, the returned member is looked up in the default group, matching PHP. It may be nil if that default group was removed. Brevo removes only the selected or default list membership.
+For MailerLite, passing a list name removes the subscriber from the matching group. Without a list name, the subscriber is marked as unsubscribed across the account. Brevo removes only the selected or default list membership.
 
 ## Deleting subscribers
 
-Deleting is not the same as unsubscribing. Unlike unsubscribing, deleting a member will result in the loss of all history as well as removing them from the list. In most cases, you want to use `Unsubscribe` instead of `Delete`.
+Deleting is not the same as unsubscribing. Unlike unsubscribing, deleting a member will result in the loss of all history (add/opt-in/edits) as well as removing them from the list. In most cases, you want to use `Unsubscribe` instead of `Delete`.
+
+Here's how to perform a delete:
 
 ```go
-err := newsletter.From(ctx).Delete(ctx, "rincewind@discworld.com", "")
+err := newsletter.Delete(ctx, "rincewind@discworld.com")
 ```
 
-Brevo deletes the contact across the entire account, regardless of the list name. MailerLite also deletes the account-wide subscriber after finding them in the selected group. MailChimp archives the member through its DELETE endpoint. Mailcoach deletes the subscriber found in the selected email list.
+**Brevo and MailerLite delete the contact across the entire account.** MailerLite first finds the subscriber in the selected group. MailChimp archives the member through its DELETE endpoint. Mailcoach deletes the subscriber found in the selected email list.
 
 ## Getting subscriber info
 
-You can get information on a subscriber using `GetMember`:
+You can get information on a subscriber by using the `GetMember` function:
 
 ```go
-member, err := newsletter.From(ctx).GetMember(ctx, "lord.vetinari@discworld.com", "")
-if err != nil {
-    return web.Fail(err)
-}
-if member == nil {
-    return web.Abort(404)
-}
-return web.JSON(member.Data)
+member, err := newsletter.GetMember(ctx, "lord.vetinari@discworld.com")
 ```
 
-Every driver returns `*newsletter.Member` with the complete provider response in `Data`. `Subscribed` contains the provider's subscription state. Mailcoach checks `subscribed_at`, MailChimp checks `status == subscribed`, MailerLite checks `status == active`, and Brevo checks list membership, blocklisting and list unsubscriptions.
-
-A missing member returns `nil, nil`. A Mailcoach list lookup returns an empty member only when its filtered subscriber array is empty. An invalid or inaccessible list still returns the API error.
+Every driver returns `*newsletter.Member` with the complete provider response in `Data`. `Subscribed` contains the provider's subscription state. If there's no one subscribed with that email address the function will return `nil, nil`.
 
 There's also a convenient method to check if someone is already a member, including an unsubscribed member:
 
 ```go
-found, err := newsletter.From(ctx).HasMember(ctx, "nanny.ogg@discworld.com", "")
+found, err := newsletter.HasMember(ctx, "nanny.ogg@discworld.com")
 ```
 
-You can also check if a user is subscribed to your list:
+In addition to this, you can also check if a user is subscribed to your list:
 
 ```go
-subscribed, err := newsletter.From(ctx).IsSubscribed(ctx, "lord.vetinari@discworld.com", "")
+subscribed, err := newsletter.IsSubscribed(ctx, "lord.vetinari@discworld.com")
 ```
+
+Pass a list name as the last argument to `Delete`, `GetMember`, `HasMember` or `IsSubscribed` to use a specific list.
 
 ## Need something else?
 
-If you need more functionality, get the authenticated Laravel HTTP client:
+If you need more functionality you get an instance of the authenticated Laravel HTTP client with:
 
 ```go
-api := newsletter.From(ctx).GetAPI()
-response, err := api.Get(ctx, "campaigns")
+api := newsletter.GetAPI(ctx)
 ```
 
-It uses the selected provider's base URL and credentials. Laravel's application HTTP settings and fakes still apply. A custom driver may expose a client through `GetAPI() *httpclient.Client`. A driver without this method returns nil.
+It uses the selected provider's base URL and credentials. Laravel's application HTTP settings and fakes still apply. A custom driver may expose a client through `GetAPI() *httpclient.Client`. A driver without this method returns nil. See [custom drivers](custom-drivers.md) to replace a driver or customize its HTTP client.
 
 MailChimp has two extra methods:
 
@@ -127,17 +143,20 @@ member, err := driver.SubscribePending(ctx, "rincewind@discworld.com", newslette
 page, err := driver.GetMembers(ctx, "subscribers", url.Values{"count": {"50"}, "offset": {"0"}})
 ```
 
-Only use that type assertion when your application is configured for MailChimp. `GetMembers` returns the full paginated response. `SubscribePending` forces pending status, even if options specify another status.
+Import `net/url` for `url.Values`. Only use that type assertion when your application is configured for MailChimp. `GetMembers` returns the full paginated response. `SubscribePending` forces pending status, even if options specify another status. The service returned by `newsletter.From(ctx)` also exposes every driver operation directly.
 
 ## Handling errors
 
-Operations return errors directly rather than storing PHP's mutable `getLastError` or `lastActionSucceeded` state. This keeps concurrent requests independent. Handle errors before using the returned member.
+Operations return errors directly rather than storing PHP's mutable `getLastError` or `lastActionSucceeded` state. This keeps concurrent requests independent. A handler can return the error to Laravel:
 
 ```go
-var status *httpclient.StatusError
-if errors.As(err, &status) {
-    slog.ErrorContext(ctx, "Newsletter request failed", "status", status.Response.Status)
+member, err := newsletter.Subscribe(r, "rincewind@discworld.com")
+if err != nil {
+    return web.Fail(err)
 }
+return web.JSON(member)
 ```
 
-Cancellation is preserved for `errors.Is(err, context.Canceled)`. Mutations are not automatically retried. A failed follow-up read does not undo a successful mutation.
+Import `go.laravel.com/web` for the handler response helpers. Lookups return `nil, nil` for a missing member, so check for nil before reading its fields. Use `errors.As` with `*httpclient.StatusError` to inspect failed API responses. Cancellation is preserved for `errors.Is(err, context.Canceled)`.
+
+Mutations are not automatically retried. A failed follow-up read does not undo a successful mutation. Mailcoach upserts only fall back to lookup and update after a 409 or 422 response, not after an authentication, transport or server error.

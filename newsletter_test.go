@@ -65,7 +65,7 @@ func TestSubscriptionsMapProviderPayloadsAndAuthentication(t *testing.T) {
 			fake := httpclienttest.New(app).Respond("newsletter.test/*", httpclienttest.JSON(response)).PreventStrayRequests()
 			properties := map[string]any{"name": "Jane", "vip": false}
 			options := map[string]any{"extra": "value", "email": "override@example.com", "status": "subscribed"}
-			member, err := newsletter.From(app.Context()).SubscribeOrUpdate(app.Context(), email, newsletter.Subscription{List: "customers", Properties: properties, Options: options})
+			member, err := newsletter.SubscribeOrUpdate(app.Context(), email, newsletter.Subscription{List: "customers", Properties: properties, Options: options})
 			if err != nil || member == nil || !member.Subscribed {
 				t.Fatalf("member=%+v, error=%v", member, err)
 			}
@@ -159,7 +159,7 @@ func TestMailcoachUpdatesExistingMemberAndDoesNotHideServerErrors(t *testing.T) 
 				httpclienttest.JSON(map[string]any{"data": []any{original}}),
 				httpclienttest.JSON(map[string]any{"data": updated}),
 			)).PreventStrayRequests()
-			member, err := newsletter.From(app.Context()).SubscribeOrUpdate(app.Context(), email, newsletter.Subscription{Properties: map[string]any{"first_name": "New"}})
+			member, err := newsletter.SubscribeOrUpdate(app.Context(), email, newsletter.Subscription{Properties: map[string]any{"first_name": "New"}})
 			if status == 401 || status == 500 {
 				if err == nil {
 					t.Fatal("expected error")
@@ -373,9 +373,94 @@ func TestEnvironmentDefaultsAPIConfigurationAndParallelCalls(t *testing.T) {
 	fake.AssertSent(func(request *httpclienttest.Request) bool {
 		return request.Method == http.MethodPost && request.HasHeader("X-Custom", "configured")
 	})
-	if newsletter.From(app.Context()).GetAPI() == nil {
+	if newsletter.GetAPI(app.Context()) == nil {
 		t.Fatal("missing underlying API")
 	}
+}
+
+func TestOneCallOperationsUseTheDefaultOrNamedList(t *testing.T) {
+	for _, list := range [][]string{nil, {"customers"}} {
+		app := providerApp(t, "mailchimp")
+		ctx := app.Context()
+		fake := httpclienttest.New(app).Respond("newsletter.test/*", httpclienttest.NewSequence(
+			httpclienttest.JSON(map[string]any{"email_address": email, "status": "subscribed"}),
+			httpclienttest.JSON(map[string]any{"email_address": email, "status": "unsubscribed"}),
+			httpclienttest.JSON(map[string]any{"email_address": email, "status": "unsubscribed"}),
+			httpclienttest.JSON(map[string]any{"email_address": email, "status": "unsubscribed"}),
+			httpclienttest.JSON(map[string]any{"email_address": email, "status": "unsubscribed"}),
+			httpclienttest.Status(204),
+		)).PreventStrayRequests()
+		var subscription []newsletter.Subscription
+		listID := "42"
+		if len(list) != 0 {
+			subscription = []newsletter.Subscription{{List: list[0]}}
+			listID = "73"
+		}
+		member, err := newsletter.SubscribeOrUpdate(ctx, email, subscription...)
+		if err != nil || member == nil || !member.Subscribed || member.Data["email_address"] != email {
+			t.Fatalf("subscribe member=%v error=%v", member, err)
+		}
+		member, err = newsletter.Unsubscribe(ctx, email, list...)
+		if err != nil || member == nil || member.Subscribed {
+			t.Fatalf("unsubscribe member=%v error=%v", member, err)
+		}
+		member, err = newsletter.GetMember(ctx, email, list...)
+		if err != nil || member == nil || member.Data["email_address"] != email {
+			t.Fatalf("get member=%v error=%v", member, err)
+		}
+		found, err := newsletter.HasMember(ctx, email, list...)
+		if err != nil || !found {
+			t.Fatalf("found=%v error=%v", found, err)
+		}
+		subscribed, err := newsletter.IsSubscribed(ctx, email, list...)
+		if err != nil || subscribed {
+			t.Fatalf("subscribed=%v error=%v", subscribed, err)
+		}
+		if err := newsletter.Delete(ctx, email, list...); err != nil {
+			t.Fatal(err)
+		}
+		fake.AssertSentCount(6)
+		for index, method := range []string{"PUT", "PATCH", "GET", "GET", "GET", "DELETE"} {
+			request := fake.Sent()[index]
+			if request.Method != method || !strings.Contains(request.URL, "/lists/"+listID+"/members/") {
+				t.Fatalf("request=%+v", request)
+			}
+		}
+	}
+}
+
+func TestOneCallOperationsRejectExtraArgumentsAndReturnAPIErrors(t *testing.T) {
+	app := providerApp(t, "mailchimp")
+	ctx := app.Context()
+	fake := httpclienttest.New(app).Respond("newsletter.test/*", httpclienttest.Status(503)).PreventStrayRequests()
+	for _, list := range [][]string{{"subscribers", "customers"}, nil} {
+		var subscription []newsletter.Subscription
+		if len(list) != 0 {
+			subscription = []newsletter.Subscription{{}, {}}
+		}
+		_, subscribeErr := newsletter.Subscribe(ctx, email, subscription...)
+		_, updateErr := newsletter.SubscribeOrUpdate(ctx, email, subscription...)
+		_, unsubscribeErr := newsletter.Unsubscribe(ctx, email, list...)
+		_, memberErr := newsletter.GetMember(ctx, email, list...)
+		_, hasErr := newsletter.HasMember(ctx, email, list...)
+		_, subscribedErr := newsletter.IsSubscribed(ctx, email, list...)
+		deleteErr := newsletter.Delete(ctx, email, list...)
+		for _, err := range []error{subscribeErr, updateErr, unsubscribeErr, memberErr, hasErr, subscribedErr, deleteErr} {
+			if err == nil {
+				t.Fatal("expected error")
+			}
+			if len(list) == 0 {
+				var status *httpclient.StatusError
+				if !errors.As(err, &status) || status.Response.Status != 503 {
+					t.Fatalf("API error lost: %v", err)
+				}
+			}
+		}
+		if len(list) != 0 {
+			fake.AssertNothingSent()
+		}
+	}
+	fake.AssertSentCount(7)
 }
 
 func TestNullAndLogDriversSendNothing(t *testing.T) {
