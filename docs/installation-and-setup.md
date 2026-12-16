@@ -3,12 +3,12 @@ title: Installation and setup
 weight: 2
 ---
 
-This package requires Go 1.27 or newer and Laravel Go `go.laravel.com v0.1.0`.
+This package requires Go 1.27 or newer and Laravel Go `go.laravel.com v0.4.0`.
 
 You can install this package using Go modules:
 
 ```sh
-go get github.com/spatie/laravel-newsletter-go@v0.1.1
+go get github.com/spatie/laravel-newsletter-go@v0.1.2
 ```
 
 Add the package to `bootstrap/app.go`. Installing the module alone does not activate it.
